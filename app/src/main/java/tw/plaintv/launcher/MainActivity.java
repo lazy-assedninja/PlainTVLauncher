@@ -2428,13 +2428,18 @@ public class MainActivity extends Activity {
         return p;
     }
 
-    /** 色盤這類對話框關掉後，重新打開設定面板並回到指定的那一頁（中間經過的頁也疊回去） */
-    @SafeVarargs
-    private final void reopenSettings(Supplier<Overlay.Page>... path) {
-        // 被重畫過的元件拿不到焦點：先把焦點放回齒輪，面板關掉時才會回到這裡
-        if (!restoreFocus("bar:gear")) focusDefault();
-        overlay.showPage(Overlay.of(this::settingsPage));
-        for (Supplier<Overlay.Page> s : path) overlay.pushNow(Overlay.of(s));
+    /**
+     * 面板換成對話框（改標題、挑 App）之前記下目前的每一頁；跑回傳的 Runnable 時關掉對話框、重新打開面板，
+     * 回到原本的頁、捲動位置和選取的列。tag：面板之後關掉時焦點要回到的元件
+     */
+    private Runnable reopenPanel(final String tag) {
+        final Deque<Overlay.Page> snap = overlay.snapshot();
+        return () -> {
+            overlay.close(false);
+            // 被重畫過的元件拿不到焦點：先把焦點放回打開面板的元件，面板關掉時才會回到這裡
+            if (!restoreFocus(tag)) focusDefault();
+            overlay.reopen(snap);
+        };
     }
 
     // ---------- 設定面板：列 ----------
@@ -2710,12 +2715,7 @@ public class MainActivity extends Activity {
 
     /** 面板換成對話框之前記下目前的頁；對話框關掉後回到這裡，焦點先放回打開面板的元件 */
     private Runnable reopenRowDraft() {
-        final Deque<Overlay.Page> snap = overlay.snapshot();
-        final String tag = rowDraft != null && rowDraft.fromPkg != null ? "app:" + rowDraft.fromPkg : "bar:gear";
-        return () -> {
-            if (!restoreFocus(tag)) focusDefault();
-            overlay.reopen(snap);
-        };
+        return reopenPanel(rowDraft != null && rowDraft.fromPkg != null ? "app:" + rowDraft.fromPkg : "bar:gear");
     }
 
     private void renameRowDraft() {
@@ -2799,10 +2799,7 @@ public class MainActivity extends Activity {
         editTextDialog("標題", rowName(id), name -> {
             if (!name.isEmpty()) prefs.edit().putString(rk(id, "name"), name).apply();
             renderApps();
-        }, () -> {
-            overlay.close(false);
-            reopenSettings(this::rowsPage, () -> appRowPage(id));
-        });
+        }, reopenPanel("bar:gear"));
     }
 
     /**
@@ -2866,10 +2863,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "所有 App 都已經在這個分類了", Toast.LENGTH_SHORT).show();
             return;
         }
-        final Runnable reopen = () -> {
-            overlay.close(false);
-            reopenSettings(this::rowsPage, () -> appRowPage(id));
-        };
+        final Runnable reopen = reopenPanel("bar:gear");
         showAppPicker("加入「" + rowName(id) + "」", cands, new LinkedHashSet<String>(), picked -> {
             for (String pkg : picked) setAppRow(pkg, id);
             renderApps();
@@ -3914,11 +3908,8 @@ public class MainActivity extends Activity {
         }
         LinkedHashSet<String> pre = new LinkedHashSet<>();
         if (edit) for (AppEntry e : cands) if (favs.contains(e.pkg)) pre.add(e.pkg);
-        // 從設定面板打開：按完成或返回都回到常用的設定頁
-        final Runnable reopen = () -> {
-            overlay.close(false);
-            reopenSettings(this::rowsPage, this::favPage);
-        };
+        // 從設定面板打開：按完成或返回都回到常用的設定頁（原本的捲動位置和選取的列）
+        final Runnable reopen = edit ? reopenPanel("bar:gear") : null;
         showAppPicker(edit ? "編輯常用" : "加入常用", cands, pre, picked -> {
             if (edit) {
                 // 留下還勾著的（維持原本順序），再接上新勾的

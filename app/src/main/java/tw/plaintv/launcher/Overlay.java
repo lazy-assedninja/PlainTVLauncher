@@ -6,6 +6,7 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -16,6 +17,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -115,6 +117,7 @@ final class Overlay {
         String headTitle, headSub;
         final List<Item> items = new ArrayList<>();
         int focus = -1;   // 回到這一頁時要聚焦第幾列
+        int scrollY;   // 回到這一頁時捲到哪裡
         Supplier<Page> rebuild;   // 值變了（或從下一頁回來）時用它重畫這一頁
         boolean preview;   // 這一頁和它下面的頁會改到首頁的樣子：遮罩調淡
         Runnable onBack;   // 返回鍵先交給它（例如有還沒存的內容要先確認）；要真的回上一頁時呼叫 pop()
@@ -183,6 +186,8 @@ final class Overlay {
     private FrameLayout layer, panel;
     private LinearLayout list;
     private ScrollView listScroll;
+    /** renderTop 排好版、畫出來之前要做的捲動；換頁或重畫時換成新的 */
+    private ViewTreeObserver.OnPreDrawListener scrollRestore;
     private Runnable dialogBack, dialogGone;
     /** 換頁動畫；跑的時候舊的一頁還留在面板上，結束後拿掉 */
     private ValueAnimator pageAnim, scrimAnim;
@@ -237,7 +242,7 @@ final class Overlay {
     /** 記下目前面板的每一頁和聚焦的列（面板換成對話框之前用，例如色盤） */
     Deque<Page> snapshot() {
         Page top = stack.peek();
-        if (top != null) top.focus = focusedIndex();
+        if (top != null) remember(top);
         return new ArrayDeque<>(stack);
     }
 
@@ -249,6 +254,7 @@ final class Overlay {
             Page old = it.next();
             Page p = old.rebuild != null ? of(old.rebuild) : old;
             p.focus = old.focus;
+            p.scrollY = old.scrollY;
             if (first) {
                 showPage(p);
                 first = false;
@@ -281,7 +287,7 @@ final class Overlay {
         replaceTop(of(top.rebuild));
     }
 
-    /** 進下一頁（新的一頁從右邊推進來）；返回鍵會回到這一頁原本聚焦的那一列。 */
+    /** 進下一頁（新的一頁從右邊推進來）；返回鍵會回到這一頁原本的捲動位置和聚焦的那一列。 */
     void push(Page p) {
         push(p, true);
     }
@@ -293,7 +299,7 @@ final class Overlay {
 
     private void push(Page p, boolean animate) {
         Page top = stack.peek();
-        if (top != null) top.focus = focusedIndex();
+        if (top != null) remember(top);
         stack.push(p);
         if (animate) {
             turn(true);
@@ -303,10 +309,11 @@ final class Overlay {
         }
     }
 
-    /** 換掉目前這一頁（例如值變了要重畫），保留聚焦的位置。 */
+    /** 換掉目前這一頁（例如值變了要重畫），保留捲動位置和聚焦的列。 */
     void replaceTop(Page p) {
         Page old = stack.poll();
-        p.focus = old != null ? focusedIndex() : -1;
+        if (old != null) remember(p);
+        else p.focus = -1;
         stack.push(p);
         renderTop();
     }
@@ -361,6 +368,7 @@ final class Overlay {
             if (top != null && top.rebuild != null) {
                 Page np = of(top.rebuild);
                 np.focus = top.focus;
+                np.scrollY = top.scrollY;
                 stack.pop();
                 stack.push(np);
             }
@@ -618,9 +626,38 @@ final class Overlay {
             if (idx == p.focus) target = r;
             idx++;
         }
-        listScroll.scrollTo(0, 0);
         View f = target != null ? target : first;
         if (f != null) f.requestFocus();
+        restoreScroll(p.scrollY, f);
+    }
+
+    /** 記下目前畫面上這一頁捲到哪裡、聚焦第幾列，回到這一頁時照著還原 */
+    private void remember(Page p) {
+        p.focus = focusedIndex();
+        p.scrollY = listScroll != null ? listScroll.getScrollY() : 0;
+    }
+
+    /**
+     * 捲到 y，再確認聚焦的列 f 看得到（例如剛新增、排在畫面外的那一列）。
+     * 等排好版、畫出來之前才捲：在這之前捲，會被 ScrollView 排版時自動捲到聚焦的列蓋掉；畫出來之後才捲，會先閃一下別的位置。
+     */
+    private void restoreScroll(final int y, final View f) {
+        final ScrollView sv = listScroll;
+        if (scrollRestore != null) sv.getViewTreeObserver().removeOnPreDrawListener(scrollRestore);
+        scrollRestore = new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                sv.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (scrollRestore != this) return true;   // 已經換頁或重畫了
+                scrollRestore = null;
+                sv.scrollTo(0, y);
+                if (f != null && f.isFocused()) {
+                    f.requestRectangleOnScreen(new Rect(0, 0, f.getWidth(), f.getHeight()), true);
+                }
+                return true;
+            }
+        };
+        sv.getViewTreeObserver().addOnPreDrawListener(scrollRestore);
     }
 
     private View rowView(final Item it, int idx) {
