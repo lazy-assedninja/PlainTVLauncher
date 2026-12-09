@@ -117,9 +117,15 @@ final class Overlay {
         int focus = -1;   // 回到這一頁時要聚焦第幾列
         Supplier<Page> rebuild;   // 值變了（或從下一頁回來）時用它重畫這一頁
         boolean preview;   // 這一頁和它下面的頁會改到首頁的樣子：遮罩調淡
+        Runnable onBack;   // 返回鍵先交給它（例如有還沒存的內容要先確認）；要真的回上一頁時呼叫 pop()
 
         Page preview() {
             preview = true;
+            return this;
+        }
+
+        Page onBack(Runnable r) {
+            onBack = r;
             return this;
         }
 
@@ -332,9 +338,26 @@ final class Overlay {
             else close(true);
             return;
         }
+        Page cur = stack.peek();
+        if (cur != null && cur.onBack != null) {
+            cur.onBack.run();
+            return;
+        }
+        pop();
+    }
+
+    /** 回上一頁（不經過這一頁的 onBack）；已經是第一頁就關閉面板 */
+    void pop() {
+        pop(-1);
+    }
+
+    /** 同 pop()；focus ≥ 0 時選到上一頁的第 focus 列（不算分段標題），例如剛新增的那一列 */
+    void pop(int focus) {
+        if (layer == null || list == null) return;
         if (stack.size() > 1) {
             stack.pop();
             Page top = stack.peek();
+            if (top != null && focus >= 0) top.focus = focus;
             if (top != null && top.rebuild != null) {
                 Page np = of(top.rebuild);
                 np.focus = top.focus;
