@@ -2445,7 +2445,7 @@ public class MainActivity extends Activity {
             p.row(rowIcon(id), rowName(id), rowShown(id) ? "顯示" : "隱藏",
                     Overlay.T_MORE, () -> overlay.push(Overlay.of(() -> rowPage(id))));
         }
-        p.row(R.drawable.ic_add, "新增分類", null, Overlay.T_MORE, this::addCustomRow)
+        p.row(R.drawable.ic_add, "新增分類", null, Overlay.T_MORE, () -> startRowDraft(null, null))
                 .sub("建立新的 App 分類，自己挑要放的 App")
                 .section("")
                 .row(R.drawable.ic_restart, "重設所有分類", null, Overlay.T_MORE,
@@ -2468,25 +2468,32 @@ public class MainActivity extends Activity {
 
     /** 每一列設定頁上的「往上移」「往下移」 */
     private void moveRows(Overlay.Page p, final String id) {
-        List<String> order = rowOrder();
+        moveRows(p, id, null);
+    }
+
+    /** d 不是 null 時是「新增分類」頁：在還沒存的順序裡移 */
+    private void moveRows(Overlay.Page p, final String id, final RowDraft d) {
+        List<String> order = d != null ? d.order : rowOrder();
         int i = order.indexOf(id);
         if (i > 0) {
-            p.row(R.drawable.ic_arrow_upward, "往上移", null, Overlay.T_NONE, () -> moveRow(id, -1))
+            p.row(R.drawable.ic_arrow_upward, "往上移", null, Overlay.T_NONE, () -> moveRow(id, -1, d))
                     .sub("目前在「" + rowName(order.get(i - 1)) + "」下面");
         }
         if (i >= 0 && i < order.size() - 1) {
-            p.row(R.drawable.ic_arrow_downward, "往下移", null, Overlay.T_NONE, () -> moveRow(id, 1))
+            p.row(R.drawable.ic_arrow_downward, "往下移", null, Overlay.T_NONE, () -> moveRow(id, 1, d))
                     .sub("目前在「" + rowName(order.get(i + 1)) + "」上面");
         }
     }
 
-    private void moveRow(String id, int delta) {
-        List<String> order = rowOrder();
+    private void moveRow(String id, int delta, RowDraft d) {
+        List<String> order = d != null ? d.order : rowOrder();
         int i = order.indexOf(id), j = i + delta;
         if (i < 0 || j < 0 || j >= order.size()) return;
         Collections.swap(order, i, j);
-        saveRowOrder(order);
-        rowsChanged();
+        if (d == null) {
+            saveRowOrder(order);
+            rowsChanged();
+        }
         overlay.refresh();
     }
 
@@ -2499,43 +2506,93 @@ public class MainActivity extends Activity {
         };
     }
 
+    // 放 App 的分類的設定：已存在的分類直接讀寫設定（row_<id>_<鍵>）；「新增分類」頁讀寫 RowDraft，按儲存才寫進設定
+
+    private boolean rowB(RowDraft d, String id, String k, boolean def) {
+        if (d != null) return d.vals.get(k) instanceof Boolean ? (Boolean) d.vals.get(k) : def;
+        return prefs.getBoolean(rk(id, k), def);
+    }
+
+    private int rowI(RowDraft d, String id, String k, int def) {
+        if (d != null) return d.vals.get(k) instanceof Integer ? (Integer) d.vals.get(k) : def;
+        return prefs.getInt(rk(id, k), def);
+    }
+
+    /** 單選的值：新增中的分類先記著（單選頁返回時會重畫），已存在的分類直接存並重畫首頁 */
+    private void rowSet(RowDraft d, String id, String k, int v) {
+        if (d != null) {
+            d.vals.put(k, v);
+            return;
+        }
+        setPref(rk(id, k), v);
+        renderApps();
+    }
+
+    private Runnable rowFlip(final RowDraft d, final String id, final String k, final boolean cur) {
+        if (d == null) return rowFlip(rk(id, k), cur);
+        return () -> {
+            d.vals.put(k, !cur);
+            overlay.refresh();
+        };
+    }
+
     private Overlay.Page appRowPage(final String id) {
-        final boolean show = rowShown(id), title = prefs.getBoolean(rk(id, "title"), true);
-        final boolean loop = prefs.getBoolean(rk(id, "loop"), false), pos = prefs.getBoolean(rk(id, "pos"), false);
-        final int arr = prefs.getInt(rk(id, "arr"), 0), per = prefs.getInt(rk(id, "per"), APPS_PER_ROW);
-        Overlay.Page p = new Overlay.Page(rowName(id))
-                .toggle(R.drawable.ic_visibility, "在首頁顯示", show, rowFlip(rk(id, "show"), show));
-        moveRows(p, id);
+        return appRowPage(id, null);
+    }
+
+    /** d 不是 null 時是「新增分類」頁：選項和已存在的分類一樣，最下面換成儲存、取消 */
+    private Overlay.Page appRowPage(final String id, final RowDraft d) {
+        final boolean show = rowB(d, id, "show", true), title = rowB(d, id, "title", true);
+        final boolean loop = rowB(d, id, "loop", false), pos = rowB(d, id, "pos", false);
+        final int arr = rowI(d, id, "arr", 0), per = rowI(d, id, "per", APPS_PER_ROW);
+        final int sort = rowI(d, id, "sort", FAV_SORT_MANUAL);
+        Overlay.Page p = new Overlay.Page(d != null ? "新增分類" : rowName(id))
+                .toggle(R.drawable.ic_visibility, "在首頁顯示", show, rowFlip(d, id, "show", show));
+        moveRows(p, id, d);
         p.section("內容")
-                .row(R.drawable.ic_edit, "標題", rowName(id), Overlay.T_MORE, () -> renameRow(id))
-                .row(R.drawable.ic_add, "加入 App", "目前 " + appsInRow(id).size() + " 個", Overlay.T_MORE,
-                        () -> pickRowApps(id))
-                .sub("從其他分類移過來；要移出去，在 App 上長按選「移到其他分類」")
-                .row(R.drawable.ic_sort, "排序方式", FAV_SORT_NAMES[prefs.getInt(rk(id, "sort"), FAV_SORT_MANUAL)],
+                .row(R.drawable.ic_edit, "標題", d != null ? d.name : rowName(id), Overlay.T_MORE,
+                        () -> {
+                            if (d != null) renameRowDraft();
+                            else renameRow(id);
+                        });
+        if (d != null) {
+            p.row(R.drawable.ic_add, "加入 App", d.pkgs.isEmpty() ? "還沒選" : "已選 " + d.pkgs.size() + " 個",
+                            Overlay.T_MORE, this::pickRowDraftApps)
+                    .sub("從其他分類移過來，至少選 1 個");
+        } else {
+            p.row(R.drawable.ic_add, "加入 App", "目前 " + appsInRow(id).size() + " 個", Overlay.T_MORE,
+                            () -> pickRowApps(id))
+                    .sub("從其他分類移過來；要移出去，在 App 上長按選「移到其他分類」");
+        }
+        p.row(R.drawable.ic_sort, "排序方式", FAV_SORT_NAMES[sort],
                         Overlay.T_MORE, () -> overlay.push(Overlay.of(() -> choicePage("排序方式",
-                                FAV_SORT_NAMES, rk(id, "sort"), FAV_SORT_MANUAL, this::renderApps))))
+                                FAV_SORT_NAMES, rowI(d, id, "sort", FAV_SORT_MANUAL), v -> rowSet(d, id, "sort", v)))))
                 .sub("手動才能在長按選單左右移")
                 .section("版面")
-                .toggle(R.drawable.ic_title, "顯示標題", title, rowFlip(rk(id, "title"), title))
+                .toggle(R.drawable.ic_title, "顯示標題", title, rowFlip(d, id, "title", title))
                 .row(R.drawable.ic_view_module, "排列方式", APP_ARR_NAMES[arr], Overlay.T_MORE,
                         () -> overlay.push(Overlay.of(() -> choicePage("排列方式",
-                                APP_ARR_NAMES, rk(id, "arr"), 0, this::renderApps))))
+                                APP_ARR_NAMES, rowI(d, id, "arr", 0), v -> rowSet(d, id, "arr", v)))))
                 .sub("一排：只顯示一排，多的往右捲")
                 .row(R.drawable.ic_aspect_ratio, "每排 App 數", per + " 個", Overlay.T_MORE,
                         () -> overlay.push(Overlay.of(() -> choicePage("每排 App 數",
                                 counts(APP_PER_ROW_OPTIONS, "個"),
-                                indexOf(APP_PER_ROW_OPTIONS, prefs.getInt(rk(id, "per"), APPS_PER_ROW)), v -> {
-                                    setPref(rk(id, "per"), APP_PER_ROW_OPTIONS[v]);
-                                    renderApps();
-                                }))))
+                                indexOf(APP_PER_ROW_OPTIONS, rowI(d, id, "per", APPS_PER_ROW)),
+                                v -> rowSet(d, id, "per", APP_PER_ROW_OPTIONS[v])))))
                 .sub("數字越小，卡片越大");
         if (arr == 1) {
-            p.toggle(R.drawable.ic_repeat, "循環捲動", loop, rowFlip(rk(id, "loop"), loop))
+            p.toggle(R.drawable.ic_repeat, "循環捲動", loop, rowFlip(d, id, "loop", loop))
                     .sub("最後一個再往右，回到第一個")
-                    .toggle(R.drawable.ic_numbered, "顯示第幾個", pos, rowFlip(rk(id, "pos"), pos))
+                    .toggle(R.drawable.ic_numbered, "顯示第幾個", pos, rowFlip(d, id, "pos", pos))
                     .sub("選到這個分類時，標題後面顯示「3／12」這樣的位置");
         }
-        if (!TOOLS_ROW.equals(id)) {
+        if (d != null) {
+            p.section("")
+                    .row(R.drawable.ic_check, "儲存", null, Overlay.T_NONE, this::saveRowDraft)
+                    .sub(d.pkgs.isEmpty() ? "選好 App 才能儲存" : "建立分類，把選好的 App 移過去")
+                    .row(R.drawable.ic_close, "取消", null, Overlay.T_NONE, this::leaveRowDraft)
+                    .onBack(this::leaveRowDraft);
+        } else if (!TOOLS_ROW.equals(id)) {
             p.section("").row(R.drawable.ic_delete, "刪除這個分類", null, Overlay.T_MORE,
                     () -> overlay.push(Overlay.of(() -> deleteRowPage(id))));
         }
@@ -2576,17 +2633,142 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "已刪除「" + name + "」", Toast.LENGTH_SHORT).show();
     }
 
-    private void addCustomRow() {
+    // ---------- 新增分類：先填好再按儲存，誤按「新增分類」不會多出空的分類 ----------
+
+    /** 「新增分類」頁還沒存的內容 */
+    private static final class RowDraft {
+        /** 分類設定的鍵和預設值，同已存在的分類（row_<id>_<鍵>）；儲存時只寫跟預設不同的 */
+        static final Object[][] DEFAULTS = {{"show", true}, {"title", true}, {"loop", false}, {"pos", false},
+                {"arr", 0}, {"per", APPS_PER_ROW}, {"sort", FAV_SORT_MANUAL}};
+
+        String id, name;   // id：存好後的代號（u + 流水號），先拿來在順序裡佔位
+        LinkedHashSet<String> pkgs = new LinkedHashSet<>();
+        final Map<String, Object> vals = new HashMap<>();
+        List<String> order;   // 含這個新分類的順序
+        String fromPkg;   // 從 App 選單進來的：這個 App 先勾好，存好後關掉面板、選回它
+        String initState;
+
+        RowDraft() {
+            for (Object[] kv : DEFAULTS) vals.put((String) kv[0], kv[1]);
+        }
+
+        String state() {
+            StringBuilder sb = new StringBuilder(name).append('|').append(pkgs).append('|').append(order.indexOf(id));
+            for (Object[] kv : DEFAULTS) sb.append('|').append(vals.get(kv[0]));
+            return sb.toString();
+        }
+
+        boolean changed() {
+            return !state().equals(initState);
+        }
+    }
+
+    private RowDraft rowDraft;
+
+    /** 打開「新增分類」頁。after：接在哪個分類後面（null 時接在最後一個 App 分類後面）；from：從 App 選單進來時的那個 App */
+    private void startRowDraft(String after, AppEntry from) {
+        RowDraft d = new RowDraft();
         int seq = prefs.getInt(K_ROWS_SEQ, 0) + 1;
-        final String id = "u" + seq;
+        d.id = "u" + seq;
+        d.name = "自訂分類 " + seq;
+        d.order = rowOrder();
+        int at = after != null ? d.order.indexOf(after) + 1 : 0;
+        if (at <= 0) {
+            at = d.order.size();
+            for (int i = 0; i < d.order.size(); i++) if (isAppRow(d.order.get(i))) at = i + 1;
+        }
+        d.order.add(at, d.id);
+        if (from != null) {
+            d.fromPkg = from.pkg;
+            d.pkgs.add(from.pkg);
+        }
+        d.initState = d.state();
+        rowDraft = d;
+        overlay.push(Overlay.of(this::newRowPage));
+    }
+
+    private Overlay.Page newRowPage() {
+        return rowDraft != null ? appRowPage(rowDraft.id, rowDraft) : new Overlay.Page("新增分類");
+    }
+
+    /** 取消或按返回鍵：改過任何一項（標題、App、順序、版面）就先問，什麼都沒改就直接離開 */
+    private void leaveRowDraft() {
+        if (rowDraft != null && rowDraft.changed()) {
+            overlay.push(new Overlay.Page("放棄新增這個分類？")
+                    .row(R.drawable.ic_edit, "繼續編輯", null, Overlay.T_NONE, overlay::back)
+                    .row(R.drawable.ic_delete, "放棄", null, Overlay.T_NONE, () -> {
+                        overlay.pop();
+                        overlay.pop();
+                        rowDraft = null;
+                    })
+                    .sub("這一頁改的內容都不會留下"));
+        } else {
+            overlay.pop();
+            rowDraft = null;
+        }
+    }
+
+    /** 面板換成對話框之前記下目前的頁；對話框關掉後回到這裡，焦點先放回打開面板的元件 */
+    private Runnable reopenRowDraft() {
+        final Deque<Overlay.Page> snap = overlay.snapshot();
+        final String tag = rowDraft != null && rowDraft.fromPkg != null ? "app:" + rowDraft.fromPkg : "bar:gear";
+        return () -> {
+            if (!restoreFocus(tag)) focusDefault();
+            overlay.reopen(snap);
+        };
+    }
+
+    private void renameRowDraft() {
+        final RowDraft d = rowDraft;
+        if (d == null) return;
+        editTextDialog("標題", d.name, name -> {
+            if (!name.isEmpty()) d.name = name;
+        }, reopenRowDraft());
+    }
+
+    private void pickRowDraftApps() {
+        final RowDraft d = rowDraft;
+        if (d == null) return;
+        final Runnable reopen = reopenRowDraft();
+        showAppPicker("加入「" + d.name + "」", apps, d.pkgs, picked -> {
+            d.pkgs = picked;
+            reopen.run();
+        }, reopen);
+    }
+
+    /** 儲存：這時才建立分類、把選好的 App 移過去 */
+    private void saveRowDraft() {
+        final RowDraft d = rowDraft;
+        if (d == null) return;
+        d.pkgs.retainAll(appMap.keySet());   // 編輯中被解除安裝的 App 不算
+        if (d.pkgs.isEmpty()) {
+            Toast.makeText(this, "先選要放進這個分類的 App", Toast.LENGTH_SHORT).show();
+            overlay.refresh();
+            return;
+        }
+        int seq = prefs.getInt(K_ROWS_SEQ, 0) + 1;
+        String id = "u" + seq;
         List<String> order = rowOrder();
-        int at = order.size();
-        for (int i = 0; i < order.size(); i++) if (isAppRow(order.get(i))) at = i + 1;   // 接在最後一個 App 列後面
-        order.add(at, id);
-        prefs.edit().putInt(K_ROWS_SEQ, seq).putString(K_ROWS, TextUtils.join(",", order))
-                .putString(rk(id, "name"), "自訂分類 " + seq).apply();
+        order.add(Math.max(0, Math.min(d.order.indexOf(d.id), order.size())), id);   // 放在新增頁上移好的位置
+        SharedPreferences.Editor ed = prefs.edit().putInt(K_ROWS_SEQ, seq)
+                .putString(K_ROWS, TextUtils.join(",", order)).putString(rk(id, "name"), d.name);
+        for (Object[] kv : RowDraft.DEFAULTS) {
+            Object v = d.vals.get(kv[0]);
+            if (v == null || v.equals(kv[1])) continue;
+            if (v instanceof Boolean) ed.putBoolean(rk(id, (String) kv[0]), (Boolean) v);
+            else ed.putInt(rk(id, (String) kv[0]), (Integer) v);
+        }
+        ed.apply();
+        for (String pkg : d.pkgs) setAppRow(pkg, id);
+        rowDraft = null;
         rowsChanged();
-        overlay.push(Overlay.of(() -> appRowPage(id)));
+        Toast.makeText(this, "已新增「" + d.name + "」", Toast.LENGTH_SHORT).show();
+        if (d.fromPkg != null) {
+            overlay.close();
+            if (!restoreFocus("app:" + d.fromPkg)) focusDefault();
+        } else {
+            overlay.pop(rowOrder().indexOf(id));   // 回到「分類」頁，選到剛新增的分類
+        }
     }
 
     private Overlay.Page resetRowsPage() {
@@ -2614,24 +2796,34 @@ public class MainActivity extends Activity {
 
     /** 改列名：置中的對話框，按 OK 叫出鍵盤 */
     private void renameRow(final String id) {
-        final Runnable reopen = () -> {
+        editTextDialog("標題", rowName(id), name -> {
+            if (!name.isEmpty()) prefs.edit().putString(rk(id, "name"), name).apply();
+            renderApps();
+        }, () -> {
             overlay.close(false);
             reopenSettings(this::rowsPage, () -> appRowPage(id));
-        };
+        });
+    }
+
+    /**
+     * 輸入一行文字的置中對話框，按 OK 叫出鍵盤。按「完成」或鍵盤的完成鍵：去掉前後空白的文字交給 onSave，再跑 reopen；
+     * 返回鍵直接跑 reopen
+     */
+    private void editTextDialog(String titleText, String initial, final Consumer<String> onSave, final Runnable reopen) {
         LinearLayout box = box(LinearLayout.VERTICAL);
         int in = dp(Overlay.INSET_DP);
         box.setPadding(in, in, in, in);
         LinearLayout top = box(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = overlay.text(22, Overlay.TEXT, true);
-        title.setText("標題");
+        title.setText(titleText);
         top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView done = doneButton();
         top.addView(done, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(Overlay.ROW_DP)));
         box.addView(top);
 
         final EditText et = new EditText(this);
-        et.setText(rowName(id));
+        et.setText(initial);
         et.setSingleLine(true);
         et.setImeOptions(EditorInfo.IME_ACTION_DONE);
         et.setTextColor(Overlay.TEXT);
@@ -2648,8 +2840,7 @@ public class MainActivity extends Activity {
         final Runnable save = () -> {
             String name = et.getText().toString().trim();
             ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(et.getWindowToken(), 0);
-            if (!name.isEmpty()) prefs.edit().putString(rk(id, "name"), name).apply();
-            renderApps();
+            onSave.accept(name);
             reopen.run();
         };
         et.setOnEditorActionListener((v, action, ev) -> {
@@ -2661,7 +2852,7 @@ public class MainActivity extends Activity {
         overlay.showDialog(box, Math.round(overlay.screenW() * 0.5f), reopen);
         et.requestFocus();
         et.post(() -> {
-            et.selectAll();   // 直接打字就取代原本的列名
+            et.selectAll();   // 直接打字就取代原本的文字
             ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                     .showSoftInput(et, InputMethodManager.SHOW_IMPLICIT);
         });
@@ -2695,17 +2886,8 @@ public class MainActivity extends Activity {
             p.radio(rowName(id) + (rowShown(id) ? "" : "（隱藏中）"), id.equals(cur),
                     () -> after(() -> moveAppTo(e.pkg, id)));
         }
-        p.row(R.drawable.ic_add, "新增分類並移過去", null, Overlay.T_NONE, () -> after(() -> {
-            int seq = prefs.getInt(K_ROWS_SEQ, 0) + 1;
-            String id = "u" + seq;
-            List<String> order = rowOrder();
-            order.add(order.indexOf(rowOf(e)) + 1, id);   // 接在原本那一列後面
-            prefs.edit().putInt(K_ROWS_SEQ, seq).putString(K_ROWS, TextUtils.join(",", order))
-                    .putString(rk(id, "name"), "自訂分類 " + seq).apply();
-            layoutRows();
-            moveAppTo(e.pkg, id);
-            Toast.makeText(this, "已新增「自訂分類 " + seq + "」，可以在設定的「分類」改標題", Toast.LENGTH_LONG).show();
-        }));
+        // 新分類接在原本那個分類後面；這個 App 先勾好，按儲存才建立
+        p.row(R.drawable.ic_add, "新增分類並移過去", null, Overlay.T_MORE, () -> startRowDraft(cur, e));
         return p;
     }
 
