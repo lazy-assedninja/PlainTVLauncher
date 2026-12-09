@@ -3,8 +3,9 @@
 build/
 *.apk
 
-# 本機環境：SDK 路徑、電視 IP、腳本輸出
+# 本機環境：SDK 路徑、電視 IP、腳本輸出、個人的 Claude Code 設定
 /local.properties
+/CLAUDE.local.md
 /tv.env
 /build.log
 
