@@ -49,6 +49,7 @@ final class Backup {
             "auto_boot",      // 開機次數
             "last_used",      // 最近開過的 App
             "setup_seen",     // 檢查表是否自動打開過
+            "epg_asked",      // 是否要求過讀取電視節目資料的權限（匯入別台的值，第一次要求時會直接開 App 資訊）
             "tm_stop_at",     // 正在倒數的定時停止播放
             K_LAST_AUTO));
 
