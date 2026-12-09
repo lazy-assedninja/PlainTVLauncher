@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自製「設定」圖示的背景：深灰藍漸層（原生設定圖示太小、風格和其他 App 差太多） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#FF7A8798" android:endColor="#FF414B59" />
+</shape>

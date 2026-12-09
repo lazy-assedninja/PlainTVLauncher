@@ -1,0 +1,9 @@
+# 換行字元：shell 腳本一律 LF，否則在 Windows 上 checkout 後 bash 會執行失敗
+*.sh            text eol=lf
+/gradlew        text eol=lf
+
+# Windows 批次檔用 CRLF
+*.bat           text eol=crlf
+
+# 二進位檔不做任何轉換
+*.jar           binary

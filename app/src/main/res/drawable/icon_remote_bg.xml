@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自製「Android TV Remote」圖示的背景：藍色漸層（原圖示的長陰影在滿版卡片上會出現接縫） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#FF4B8DF8" android:endColor="#FF2A5FD0" />
+</shape>

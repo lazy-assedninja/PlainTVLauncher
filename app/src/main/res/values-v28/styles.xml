@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 9 以上可以改陰影顏色：環境陰影透明度調到 1，「導覽光暈」用焦點色的環境陰影做；
+         一般陰影在程式裡把顏色調淡（Overlay.plainShadow），看起來和原本一樣 -->
+    <style name="LauncherTheme" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:ambientShadowAlpha">1.0</item>
+    </style>
+</resources>

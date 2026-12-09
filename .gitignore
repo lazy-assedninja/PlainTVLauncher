@@ -1,0 +1,19 @@
+# Gradle 與編譯產物
+.gradle/
+build/
+*.apk
+
+# 本機環境：SDK 路徑、電視 IP、腳本輸出
+/local.properties
+/tv.env
+/build.log
+
+# 簽章金鑰與密碼設定：不能進版本控制
+*.jks
+*.keystore
+keystore.properties
+
+# 編輯器與系統檔
+.idea/
+*.iml
+.DS_Store
