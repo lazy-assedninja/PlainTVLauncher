@@ -4020,10 +4020,15 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** App 解除安裝了：從常用、列的分組、手動順序和最近使用裡拿掉，重裝時當成新 App */
+    /** App 解除安裝了：從常用、列的分組、手動順序、最近使用和開機自動開 App 裡拿掉，重裝時當成新 App */
     private void forgetApp(String pkg) {
         if (pkg == null || pkg.isEmpty()) return;
         SharedPreferences.Editor ed = prefs.edit();
+        if (pkg.equals(prefs.getString(K_AUTO_PKG, null))) {
+            // 設定頁已經把它當成「不自動開啟」，這裡一起改掉，重裝後才不會又在開機時自動打開
+            ed.remove(K_AUTO_PKG);
+            if (prefs.getInt(K_AUTO_MODE, 0) == 2) ed.putInt(K_AUTO_MODE, 0);
+        }
         List<String> favs = getFavs();
         if (favs.remove(pkg)) ed.putString(KEY_FAVS, TextUtils.join(",", favs));
         for (String key : new String[]{K_APP_ROWS, K_LAST_USED}) {
