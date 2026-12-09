@@ -61,6 +61,7 @@
 - **選到時會放大的卡片**，所有祖先都要 `setClipChildren(false)`；`HorizontalScrollView` 預設會把內層裁在自己的範圍內，要另外關
 - **動畫一律用 `ValueAnimator`／`ViewPropertyAnimator`**，才會跟著電視的動畫縮放設定（[ADR-0004](docs/adr/0004-animations-follow-system-scale.md)）
 - **有還沒存的內容的頁**（例如「新增分類」）用 `Overlay.Page.onBack` 攔返回鍵，改過才先問要不要放棄；這種頁裡程式自己要回上一頁時呼叫 `Overlay.pop()`，呼叫 `back()` 會又被攔下來（[ADR-0007](docs/adr/0007-new-category-needs-save.md)）
+- **放 App 的分類的設定頁和「新增分類」頁共用 `appRowPage(id, draft)`**：分類新增選項時，讀寫要經過 `rowB`／`rowI`／`rowSet`／`rowFlip(draft, …)`，並在 `RowDraft.DEFAULTS` 加上鍵和預設值，新增頁才會跟著有、儲存時才會寫進去
 - **面板開著時**，首頁設 `FOCUS_BLOCK_DESCENDANTS`；可以點的容器（面板、對話框、遮罩）都 `setFocusable(false)`，否則方向鍵會停在容器本身
 - **分享伺服器只在分享畫面開著時執行**：對話框不論怎麼關（返回、HOME、被其他對話框取代、`onStop`）都要停掉（`Overlay` 的 `onDialogGone`）
 - **按鍵音效開著時，桌面裡不響電視的系統音效**：沒被元件處理的方向鍵由 `moveFocusQuietly` 自己移動焦點（照抄系統的找法），選到的元件關掉系統點擊音（`quietClick`）。新增自己處理方向鍵或自己呼叫 `performClick` 的元件時，要確認不會又響系統音效
