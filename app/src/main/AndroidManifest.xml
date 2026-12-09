@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <!-- App 選單的「解除安裝」：打開系統的解除安裝確認畫面 -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
-    <!-- 夜間模式、降低亮度、鬧鐘提示：蓋在所有畫面上，使用者在設定裡打開才會要求 -->
+    <!-- 夜燈、降低亮度、鬧鐘提示：蓋在所有畫面上，使用者在設定裡打開才會要求 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- 「繼續觀看」「推薦」「直播電視」讀取 TV Provider 裡其他 App 的節目與頻道：
          READ_EPG_DATA 是一般權限；READ_TV_LISTINGS 是執行時權限，使用者按下提示卡才要求 -->
@@ -78,7 +78,7 @@
             </intent-filter>
         </service>
 
-        <!-- 計時與排程：定時停止播放、鬧鐘、夜間模式的時段切換（AlarmManager 時間到） -->
+        <!-- 計時與排程：定時停止播放、鬧鐘、夜燈的時段切換（AlarmManager 時間到） -->
         <receiver
             android:name=".Timers$Receiver"
             android:exported="false" />

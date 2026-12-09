@@ -34,9 +34,9 @@ import java.util.Calendar;
 import java.util.Locale;
 
 /**
- * 計時與排程：定時停止播放、鬧鐘、夜間模式、降低亮度。設定存在 tm_*。
+ * 計時與排程：定時停止播放、鬧鐘、夜燈、降低亮度。設定存在 tm_*。
  * 時間用 AlarmManager 排，時間到由 Receiver 處理（桌面不在前景也會執行）。
- * 夜間模式與降低亮度是蓋在所有畫面上的一層半透明色，要「顯示在其他應用程式上層」的權限。
+ * 夜燈與降低亮度是蓋在所有畫面上的一層半透明色，要「顯示在其他應用程式上層」的權限。
  */
 public final class Timers {
     private Timers() {
@@ -54,7 +54,7 @@ public final class Timers {
     private static final float[] LEVEL = {0.12f, 0.2f, 0.3f};
     static final int[] DIM_PCT = {0, 10, 20, 30, 40, 50};
     static final int ALARM_H_DEF = 7, NIGHT_FROM_DEF = 22, NIGHT_TO_DEF = 7, LEVEL_DEF = 1;
-    /** 夜間模式疊上去的暖色 */
+    /** 夜燈疊上去的暖色 */
     private static final int NIGHT_RGB = 0xFF9A3C;
 
     private static final String ACTION_STOP = "tw.plaintv.launcher.action.STOP_PLAYBACK",
@@ -74,7 +74,7 @@ public final class Timers {
         return c.getSharedPreferences("launcher", Context.MODE_PRIVATE);
     }
 
-    /** 桌面啟動時：重開機會清掉 AlarmManager 的排程，重新排；並套用夜間模式與亮度 */
+    /** 桌面啟動時：重開機會清掉 AlarmManager 的排程，重新排；並套用夜燈與亮度 */
     static void restore(Context c) {
         long at = stopAt(c);
         if (at > 0) set(c, ACTION_STOP, at, true);
@@ -272,7 +272,7 @@ public final class Timers {
         }
     }
 
-    // ---------- 夜間模式、降低亮度 ----------
+    // ---------- 夜燈、降低亮度 ----------
 
     static boolean nightNow(SharedPreferences p) {
         int mode = p.getInt(K_NIGHT, 0);

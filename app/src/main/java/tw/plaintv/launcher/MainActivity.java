@@ -273,7 +273,7 @@ public class MainActivity extends Activity {
     private Saver saver;
     private int swallowKey = -1;
     private final Runnable idleRun = this::showSaver;
-    /** 從「顯示在其他應用程式上層」的權限畫面回來時，重畫面板並套用夜間模式 */
+    /** 從「顯示在其他應用程式上層」的權限畫面回來時，重畫面板並套用夜燈 */
     private boolean refreshOnResume;
     /** 鬧鐘把桌面叫到前面：回到前景時顯示提示 */
     private boolean alarmPending;
@@ -1571,7 +1571,7 @@ public class MainActivity extends Activity {
                 .section("外觀")
                 .row(R.drawable.ic_wallpaper, "背景顏色", bgName(), Overlay.T_MORE, this::pickBackground)
                 .swatch(bg)
-                .row(R.drawable.ic_invert_colors, "深淺色", UI_MODE_NAMES[prefs.getInt(K_UI_MODE, UI_MODE_DARK)],
+                .row(R.drawable.ic_invert_colors, "淺色／深色模式", UI_MODE_NAMES[prefs.getInt(K_UI_MODE, UI_MODE_DARK)],
                         Overlay.T_MORE, () -> overlay.push(Overlay.of(this::uiModePage)))
                 .row(R.drawable.ic_format_color_text, "文字與圖示顏色",
                         prefs.getInt(K_UI_TEXT, 0) == 0 && prefs.getInt(K_UI_SYM, 0) == 0 ? "自動" : "自訂",
@@ -1952,7 +1952,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 選好夜間模式或亮度：套用；還沒有權限就去要 */
+    /** 選好夜燈或亮度：套用；還沒有權限就去要 */
     private void filterChanged() {
         Timers.applyFilter(this);
         if (!Settings.canDrawOverlays(this) && (prefs.getInt(Timers.K_NIGHT, 0) != 0
@@ -2103,10 +2103,10 @@ public class MainActivity extends Activity {
         }, reopen);
     }
 
-    /** 深淺色：單選，選好回到上一頁 */
+    /** 淺色／深色模式：單選，選好回到上一頁 */
     private Overlay.Page uiModePage() {
         int mode = prefs.getInt(K_UI_MODE, UI_MODE_DARK);
-        Overlay.Page p = new Overlay.Page("深淺色").preview();
+        Overlay.Page p = new Overlay.Page("淺色／深色模式").preview();
         for (int i = 0; i < UI_MODE_NAMES.length; i++) {
             final int v = i;
             p.radio(UI_MODE_NAMES[i], mode == i, () -> {
@@ -2176,7 +2176,7 @@ public class MainActivity extends Activity {
                 })
                 .sub("App 卡片、節目卡片和按鈕");
         if (zoomOn) {
-            p.row(R.drawable.ic_aspect_ratio, "節目卡片放大幅度", zoom == 0 ? "不放大" : MEDIA_ZOOM[zoom] + "%",
+            p.row(R.drawable.ic_aspect_ratio, "節目卡片放大比例", mediaZoomName(zoom),
                     Overlay.T_MORE, () -> overlay.push(Overlay.of(this::mediaZoomPage)))
                     .sub("繼續觀看、推薦的卡片");
         }
@@ -2213,10 +2213,15 @@ public class MainActivity extends Activity {
         return p;
     }
 
+    /** 放大後是原本的幾 %（MEDIA_ZOOM 存的是多放大幾 %，顯示成 103% 這種寫法才不會被看成縮小） */
+    private static String mediaZoomName(int i) {
+        return i == 0 ? "不放大" : (100 + MEDIA_ZOOM[i]) + "%";
+    }
+
     private Overlay.Page mediaZoomPage() {
         String[] names = new String[MEDIA_ZOOM.length];
-        for (int i = 0; i < names.length; i++) names[i] = i == 0 ? "不放大" : MEDIA_ZOOM[i] + "%";
-        return choicePage("節目卡片放大幅度", names, K_UI_MEDIA_ZOOM, MEDIA_ZOOM_DEFAULT, this::rowsChanged);
+        for (int i = 0; i < names.length; i++) names[i] = mediaZoomName(i);
+        return choicePage("節目卡片放大比例", names, K_UI_MEDIA_ZOOM, MEDIA_ZOOM_DEFAULT, this::rowsChanged);
     }
 
     /** 系統的轉場動畫縮放是 0（只讀，不改） */
