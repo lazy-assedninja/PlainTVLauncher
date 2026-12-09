@@ -2058,7 +2058,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** 換背景顏色；打開「背景切換動畫」時慢慢變過去 */
+    /** 換背景顏色；打開「背景顏色漸變」時慢慢變過去 */
     private void applyBg(int from) {
         if (bgAnim != null) bgAnim.cancel();
         bgAnim = null;
@@ -2208,7 +2208,8 @@ public class MainActivity extends Activity {
                     setPref(K_UI_BG_ANIM, !prefs.getBoolean(K_UI_BG_ANIM, false));
                     overlay.refresh();
                 })
-                .sub("換背景顏色時慢慢變過去");
+                .sub(ValueAnimator.areAnimatorsEnabled() ? "換背景顏色時慢慢變過去"
+                        : "電視的動畫已關閉，看不到漸變");
         return p;
     }
 
