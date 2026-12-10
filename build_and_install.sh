@@ -4,6 +4,7 @@
 #       bash build_and_install.sh --build-only  只編譯
 # 電視的 IP 等本機設定放在 tv.env（不進版本控制），格式見 tv.env.example
 # 所有輸出同時寫入專案資料夾裡的 build.log
+# 變數後面直接接中文時寫成 ${變數}：macOS 內建的 bash 3.2 在 UTF-8 語系下，會把中文的位元組當成變數名稱的一部分
 PROJECT="$(cd "$(dirname "$0")" && pwd)"   # 腳本所在的資料夾
 LOG="$PROJECT/build.log"
 cd "$PROJECT" || exit 1
@@ -48,13 +49,13 @@ TV="$TV_IP"; case "$TV" in *:*) ;; *) TV="$TV:5555" ;; esac
 ADB=$(command -v adb); [ -z "$ADB" ] && ADB="$SDK/platform-tools/adb"
 "$ADB" connect "$TV" >/dev/null; sleep 2
 S() { "$ADB" -s "$TV" shell "$@"; }
-[ "$("$ADB" -s "$TV" get-state 2>/dev/null)" = "device" ] || { echo "ERROR: 連不上 $TV（電視是否已開啟 USB 偵錯，並允許這台電腦連線？）"; exit 1; }
+[ "$("$ADB" -s "$TV" get-state 2>/dev/null)" = "device" ] || { echo "ERROR: 連不上 ${TV}（電視是否已開啟 USB 偵錯，並允許這台電腦連線？）"; exit 1; }
 "$ADB" -s "$TV" install -r "$APK" || { echo "ERROR: 安裝失敗"; exit 1; }
 
 echo "== 4. 設為主畫面 =="
 # DISABLE_LAUNCHERS：要先停用的其他桌面（空白分隔的套件名），停用後可用 pm enable 恢復
 for p in $DISABLE_LAUNCHERS; do
-  S pm disable-user --user 0 "$p" 2>/dev/null | grep -q disabled && echo "OK: 已停用 $p（恢復：adb shell pm enable $p）"
+  S pm disable-user --user 0 "$p" 2>/dev/null | grep -q disabled && echo "OK: 已停用 ${p}（恢復：adb shell pm enable ${p}）"
 done
 S pm set-home-activity tw.plaintv.launcher/.MainActivity
 HOME_APP=$(S cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1 | tr -d '\r')
