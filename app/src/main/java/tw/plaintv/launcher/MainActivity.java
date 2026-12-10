@@ -19,10 +19,13 @@ import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.ColorDrawable;
@@ -4621,7 +4624,10 @@ public class MainActivity extends Activity {
 
     // ---------- App 卡片：16:9 滿版，整張是圖示底色、圖案放大置中 ----------
 
-    /** 自適應圖示的前景層畫成卡片高度的幾倍（圖案本身約佔前景層的 45%～60%） */
+    /**
+     * 自適應圖示的兩層（108dp）畫成卡片高度的幾倍：卡片高度約是中間的 77dp，包含一般桌面顯示的 72dp
+     * （圖案本身約佔 108dp 的 45%～60%）
+     */
     private static final float FG_SCALE = 1.4f;
 
     /**
@@ -4634,14 +4640,13 @@ public class MainActivity extends Activity {
         if (custom != null) {
             try { d = getDrawable(custom); } catch (Exception ignored) { }
         }
-        if (d == null) {
+        int res = ri.getIconResource();
+        if (d == null && res != 0) {
             try {
-                int res = ri.getIconResource();
-                if (res != 0) {
-                    d = pm.getResourcesForApplication(ri.activityInfo.applicationInfo)
-                            .getDrawableForDensity(res, DisplayMetrics.DENSITY_XXXHIGH, null);
-                }
+                d = pm.getResourcesForApplication(ri.activityInfo.applicationInfo)
+                        .getDrawableForDensity(res, DisplayMetrics.DENSITY_XXXHIGH, null);
             } catch (Exception ignored) { }
+            if (d == null) d = iconInEnglish(pkg, res);
         }
         if (d == null) {
             try { d = ri.loadIcon(pm); } catch (Exception ignored) { }
@@ -4650,27 +4655,50 @@ public class MainActivity extends Activity {
         return makeTile(d, cardW, cardH);
     }
 
+    /**
+     * 有的 App 的圖示只有新版 Android 用的版本和英文版，舊版 Android 的中文環境讀不到，
+     * 系統會改給預設圖示。這時改用英文（美國）的資源再讀一次
+     */
+    private Drawable iconInEnglish(String pkg, int res) {
+        try {
+            Configuration cf = new Configuration();
+            cf.setLocale(Locale.US);
+            return createPackageContext(pkg, 0).createConfigurationContext(cf).getResources()
+                    .getDrawableForDensity(res, DisplayMetrics.DENSITY_XXXHIGH, null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private Bitmap makeTile(Drawable d, int w, int h) {
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
 
         if (d instanceof AdaptiveIconDrawable) {
-            // 自適應圖示：背景層鋪滿整張卡片，前景層（圖案）放大置中
+            // 自適應圖示的兩層都是 108dp，一般桌面只顯示中間 72dp，外圈 App 不一定有畫好
+            // （例如背景層留著開發工具範本的圖案、前景層外圈有邊框）。所以兩層用同樣的比例畫，
+            // 只取中間和卡片一樣高的正方形，左右再用正方形最左、最右一欄的顏色逐列延伸
             AdaptiveIconDrawable a = (AdaptiveIconDrawable) d;
             Drawable bg = a.getBackground(), fg = a.getForeground();
-            if (bg != null) {
-                int top = (h - w) / 2;   // 背景層是正方形：寬度對齊卡片，上下多出來的裁掉
-                bg.setBounds(0, top, w, top + w);
-                bg.draw(c);
-            } else {
-                c.drawColor(Color.WHITE);
+            // 圖層的左上角在卡片上是 ((w - l) / 2, (h - l) / 2)；正方形放在卡片的 sx，所以正方形裡的 x 要減掉 sx
+            int l = Math.round(h * FG_SCALE), sx = (w - h) / 2;
+            int x = (w - l) / 2 - sx, y = (h - l) / 2;
+            Bitmap sq = Bitmap.createBitmap(h, h, Bitmap.Config.ARGB_8888);
+            Canvas sc = new Canvas(sq);
+            if (bg == null) sc.drawColor(Color.WHITE);
+            for (Drawable layer : new Drawable[]{bg, fg}) {
+                if (layer == null) continue;
+                layer.setBounds(x, y, x + l, y + l);
+                layer.draw(sc);
             }
-            if (fg != null) {
-                int l = Math.round(h * FG_SCALE);
-                int x = (w - l) / 2, y = (h - l) / 2;
-                fg.setBounds(x, y, x + l, y + l);
-                fg.draw(c);
-            }
+            BitmapShader edge = new BitmapShader(sq, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            Matrix m = new Matrix();
+            m.setTranslate(sx, 0);
+            edge.setLocalMatrix(m);
+            Paint p = new Paint();
+            p.setShader(edge);
+            c.drawRect(0, 0, w, h, p);
+            sq.recycle();
             return out;
         }
 
